@@ -117,6 +117,31 @@ Use the submit link in your invitation email to send us both links before the de
 AI tools (ChatGPT, Copilot and others) are allowed. Be honest about how you used them: it counts. Working code you
 understand beats clever code you can't explain. Good luck.
 
+ 
+
 ## Your notes
 
-_Write here: how to run your code, what was hard, what you would improve with more time, and how you used AI tools._
+### How to run
+    python -m venv venv
+    venv\Scripts\activate          (Mac/Linux: source venv/bin/activate)
+    pip install -r requirements.txt
+    python data/generate.py --me <invitation email>
+    python -m pytest
+
+- `detect()` (shelf/detector.py) loads `shelf/weights/best.pt`, a YOLOv8n model I fine-tuned, and runs offline on CPU in about 0.05 s per photo.
+- `restock()` (shelf/restock.py) is plain Python: it finds each gap's centre, places it on a shelf and section using the planogram, and writes the lines.
+- Training (Colab, T4 GPU, about 2.5 minutes):
+  `yolo detect train data=data/shelves/data.yaml model=yolov8n.pt imgsz=640 epochs=40 batch=16`
+- Measuring: `evaluate_yolo.py` (YOLO), `evaluate_classical.py` and `time_classical.py` (the classical baseline in `shelf/classical.py`). The numbers are in RESEARCH.md.
+
+### What was hard
+My first approach was classical computer vision (shelf-back colour, ledges, empty stretches). It worked on one photo, but the wall colour, lighting and ledge colour change in every photo, and each fix broke another photo. It ended at precision 0.57 and recall 0.55 for gaps, so I switched to YOLOv8n, which reached mAP@0.5 of 0.996. The hardest parts were separating a ledge from a wall in shadow, and making my evaluation honest (counting the gaps on shelves my code never found).
+
+### What I would improve
+- Check the 15 shelves where the gap count was wrong, and tighten the gap boxes (gap mAP@0.5-0.95 is 0.822, my lowest).
+- Test on a third set of photos I never used, because I used the 50 kept-aside photos to pick the best epoch.
+- Try real store photos with glare, angles and overlapping packs.
+- Check a torchvision detector (BSD licence) so Nimbus Mart would not need a commercial YOLO licence.
+
+### How I used AI tools
+I used a chat assistant (Claude) throughout: to plan the steps, explain the task, write first versions of `restock()`, the tests, the classical helpers and the evaluation scripts, and to debug. I ran every command myself, looked at the photos and the masks, trained the model on Colab, and read the results. [Edit this to match what you really did, and be ready to explain `restock()`, how the classical method failed, and how YOLO was trained and measured.]
