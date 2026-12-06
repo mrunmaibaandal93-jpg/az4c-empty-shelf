@@ -7,6 +7,18 @@ and load them from this file, so detect() works offline on our machine. List any
 from __future__ import annotations
 
 from pathlib import Path
+from ultralytics import YOLO
+
+WEIGHTS = Path(__file__).parent / "weights" / "best.pt"
+_model = None
+
+
+def _get_model() -> YOLO:
+    """Load the trained weights once and reuse them for every photo."""
+    global _model
+    if _model is None:
+        _model = YOLO(str(WEIGHTS))
+    return _model
 
 CLASSES = ["Biscuits", "Cereal", "Juice", "Soap", "Noodles", "Tea", "gap"]
 
@@ -22,4 +34,8 @@ def detect(image_path: str | Path) -> list[dict]:
     - score: your confidence from 0 to 1. Boxes with score >= 0.5 are the ones you "found": only they count for
       the gap counts and the restock list. Lower scores still count for mAP, so you may return them too.
     """
-    raise NotImplementedError
+    result = _get_model().predict(str(image_path), imgsz=640, conf=0.01, device="cpu", verbose=False)[0]
+    detections = []
+    for box, cls, score in zip(result.boxes.xyxy.tolist(), result.boxes.cls.tolist(), result.boxes.conf.tolist()):
+        detections.append({"label": CLASSES[int(cls)], "box": [round(v, 1) for v in box], "score": float(score)})
+    return detections
