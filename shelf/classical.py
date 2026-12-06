@@ -2,43 +2,58 @@
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 
 def load_rgb(image_path) -> np.ndarray:
     return np.array(Image.open(image_path).convert("RGB")).astype(int)
 
 
-def back_mask(rgb: np.ndarray) -> np.ndarray:
-    """True where a pixel has the shelf-back colour of THIS photo (lit or in shadow)."""
-    # most common colour = the shelf back (it covers about half the photo)
+def _wall_colour(rgb: np.ndarray) -> np.ndarray:
+    """Average RGB of the most common colour in the photo: the shelf back."""
     levels = (rgb // 16).reshape(-1, 3)
     codes = levels[:, 0] * 256 + levels[:, 1] * 16 + levels[:, 2]
     common = np.bincount(codes).argmax()
-    in_bin = codes == common
-    bg = rgb.reshape(-1, 3)[in_bin].mean(axis=0)
+    return rgb.reshape(-1, 3)[codes == common].mean(axis=0)
 
-    # a shadowed pixel is the same colour, just darker: p is about k * bg
+
+def _chroma(rgb: np.ndarray) -> np.ndarray:
+    """Colour with the brightness removed, so a shadow keeps the same value."""
+    return rgb / (rgb.sum(axis=-1, keepdims=True) + 1e-6)
+
+
+def back_mask(rgb: np.ndarray) -> np.ndarray:
+    """True where a pixel has the shelf-back colour of THIS photo (lit or in shadow)."""
+    bg = _wall_colour(rgb)
     k = (rgb @ bg) / (bg @ bg)
     residual = np.linalg.norm(rgb - k[..., None] * bg, axis=2) / np.linalg.norm(bg)
     return (residual < 0.12) & (k > 0.55) & (k < 1.2)
 
 
-def find_shelf_rows(rgb: np.ndarray, min_band: int = 6) -> list[tuple[int, int]]:
+def _smooth(rgb: np.ndarray, radius: float = 2) -> np.ndarray:
+    """Blur away noise and JPEG blocks before judging colours."""
+    img = Image.fromarray(rgb.clip(0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(radius))
+    return np.array(img).astype(int)
+
+
+def find_shelf_rows(rgb: np.ndarray, min_band: int = 6, tol: float = 0.06,
+                    wall_gap: float = 0.03) -> list[tuple[int, int]]:
     """(y1, y2) of each shelf, found from the ledges between them.
 
-    A ledge is a pixel row of one single colour (shadow allowed) that is not the
-    shelf-back colour. Packs make a row busy, and bare wall is the back colour.
+    A ledge row is lit, one single colour across most of the photo, and that
+    colour differs from the shelf-back colour (compared as chromaticity, so a
+    shadow on the wall is not mistaken for a ledge).
     """
-    back_share = back_mask(rgb).mean(axis=1)
+    smooth = _smooth(rgb)
+    wall_rgb = _wall_colour(smooth)
+    wall = _chroma(wall_rgb)
+    chroma = _chroma(smooth)
 
-    median = np.median(rgb, axis=1)  # typical colour of each pixel row
-    norm = np.linalg.norm(median, axis=1) + 1e-6
-    k = np.einsum("hwc,hc->hw", rgb, median) / (norm ** 2)[:, None]
-    residual = np.linalg.norm(rgb - k[..., None] * median[:, None, :], axis=2) / norm[:, None]
-    uniform = ((residual < 0.12) & (k > 0.55) & (k < 1.2)).mean(axis=1)
-
-    is_ledge = (uniform > 0.8) & (back_share < 0.3)
+    row_colour = np.median(chroma, axis=1)
+    differs_from_wall = np.abs(row_colour - wall).max(axis=1) > wall_gap
+    one_colour = (np.abs(chroma - row_colour[:, None, :]).max(axis=2) < tol).mean(axis=1) > 0.7
+    lit = np.median(smooth.mean(axis=2), axis=1) > 0.4 * wall_rgb.mean()
+    is_ledge = differs_from_wall & one_colour & lit
 
     bands, start = [], None
     for y, flag in enumerate(is_ledge):
