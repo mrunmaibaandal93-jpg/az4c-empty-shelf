@@ -144,4 +144,22 @@ My first approach was classical computer vision (shelf-back colour, ledges, empt
 - Check a torchvision detector (BSD licence) so Nimbus Mart would not need a commercial YOLO licence.
 
 ### How I used AI tools
-I used a chat assistant (Claude) throughout: to plan the steps, explain the task, write first versions of `restock()`, the tests, the classical helpers and the evaluation scripts, and to debug. I ran every command myself, looked at the photos and the masks, trained the model on Colab, and read the results. [Edit this to match what you really did, and be ready to explain `restock()`, how the classical method failed, and how YOLO was trained and measured.]
+I used a chat assistant (Claude) throughout the assignment.
+
+**What it helped with**
+- Explaining the task, the scoring and the planogram, and planning the steps.
+- First drafts of `restock()`, the helpers in `shelf/classical.py`, my tests, the evaluation scripts (`evaluate_classical.py`, `evaluate_yolo.py`, `time_classical.py`), the demo scripts (`view_detections.py`, `print_restock.py`) and `detect()`.
+- Debugging errors, and drafting the structure of RESEARCH.md and these notes.
+
+**What I did myself**
+- Set up the repo and environment, generated my data, and ran every command and test.
+- Looked at the photos, the colour masks and the pixel values to understand what a gap looks like.
+- Trained YOLOv8n on Colab, read the results, and decided to switch from the classical method to YOLO because of my own measured numbers.
+- Wrote my own tests, checked the results against `restock.txt`, and ran a fresh-clone test.
+
+**Where the AI's suggestions were wrong, and how I caught it**
+- The first colour rule for the shelf back only worked on the first photo, and my evaluation on 50 other photos showed precision 0.32 and recall 0.08.
+- Two versions of the shelf-row finder broke other photos, which my diagnostic script showed.
+- One evaluation script counted shelves wrongly (it printed 110/50 shelves), so I fixed the counting.
+
+ 
